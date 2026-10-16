@@ -1,12 +1,13 @@
 const db = require('../db/dbConnector.js');
-const { findFactoid, normalizeKey, MAX_KEY_LENGTH } = require('./factoids.js');
+const { findFactoid, normalizeKey, stripAddress, MAX_KEY_LENGTH } = require('./factoids.js');
 
 // Statements starting with these are questions, not facts ("what is love")
 const QUESTION_WORDS = /^(what|who|where|when|why|how|which)\b/;
 
-// Parses "<key> is/are <value>", "no, <key> is <value>" and "<key> is also <value>"
+// Parses "<key> is/are <value>", "no, <key> is <value>" and "<key> is also <value>",
+// optionally addressed as "Nug, ...". The value may start with '{NN}', a percentage chance of responding.
 function parseStatement(content) {
-    const text = content.trim();
+    const text = stripAddress(content);
     if (!text || text.endsWith('?') || text.includes('\n')) {
         return null;
     }
@@ -31,8 +32,13 @@ function parseStatement(content) {
     } else if (parts[3]) {
         mode = 'append';
     }
-    // formatFactoid always says "key is value", so keep "are" by storing the whole sentence as a <reply>
-    const stored = verb === 'are' ? `<reply> ${key} are ${value}` : value;
+    // formatFactoid always says "key is value", so keep "are" by storing the whole sentence as a <reply>,
+    // after any '{NN}' chance prefix
+    let stored = value;
+    if (verb === 'are') {
+        const [, chance = '', rest] = /^(\{\d{1,2}\}\s*)?(.*)$/.exec(value);
+        stored = `${chance}<reply> ${key} are ${rest}`;
+    }
     return { key, value: stored, mode };
 }
 
@@ -44,7 +50,7 @@ function run(sql, params) {
 
 // Infobot-style alternatives are joined with '|'; plain text reads better joined with ' or '
 function appendValue(existing, addition) {
-    const usesMarkup = /<reply>|<action>|<react>|\|/i.test(existing) || /^<reply>|^<action>|^<react>/i.test(addition);
+    const usesMarkup = /<reply>|<action>|<react>|\||^\s*\{\d{1,2}\}/i.test(existing) || /^(<reply>|<action>|<react>|\{\d{1,2}\})/i.test(addition);
     return `${existing.trim()}${usesMarkup ? '|' : ' or '}${addition}`;
 }
 

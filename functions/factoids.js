@@ -3,9 +3,14 @@ const db = require('../db/dbConnector.js');
 const MAX_KEY_LENGTH = 128;
 const DISCORD_MAX_LENGTH = 2000;
 
-// Turns a chat message into a lookup key: trimmed, lowercased, one trailing '?' removed
+// Removes a leading "Nug, " / "nug: " used to address the bot
+function stripAddress(content) {
+    return content.trim().replace(/^nug[,:]\s*/i, '');
+}
+
+// Turns a chat message into a lookup key: trimmed, lowercased, "Nug," prefix and one trailing '?' removed
 function normalizeKey(content) {
-    return content.trim().replace(/\?$/, '').trim().toLowerCase();
+    return stripAddress(content).replace(/\?$/, '').trim().toLowerCase();
 }
 
 // Keys were imported from infobot with a trailing space, so match with and without it
@@ -63,6 +68,9 @@ const MAX_REACTIONS = 20;
 const CUSTOM_EMOJI = /(<a?:\w+:\d+>)/;
 const graphemes = new Intl.Segmenter();
 
+// '{5}' at the start of an alternative: a 1-2 digit percentage chance of responding
+const CHANCE = /^\{(\d{1,2})\}\s*/;
+
 // Splits a <react> argument into emoji: custom '<:name:id>', bare emoji IDs, and unicode emoji
 // with or without spaces between them
 function parseReactions(arg) {
@@ -85,15 +93,24 @@ function parseReactions(arg) {
 
 // Infobot markup: '|' separates random alternatives (but not the ':|' emoticon),
 // '<reply> x' sends x, '<action> x' sends *x*, '<react> 🎉 <:name:id>' reacts with those emoji,
-// '$who' is the asker, anything else is "key is value".
-// Returns { content } or { reactions }, or null if the chosen alternative is empty
-function formatFactoid(key, value, who) {
+// '$who' is the asker, anything else is "key is value". A leading '{NN}' on an alternative
+// means it only fires NN% of the time (skipped when alwaysFire is set, e.g. for /random).
+// Returns { content } or { reactions }, { skipped: true } if the chance roll failed,
+// or null if the chosen alternative is empty
+function formatFactoid(key, value, who, { alwaysFire = false } = {}) {
     const alternatives = value.split(/(?<!:)\|/).map(alt => alt.trim()).filter(Boolean);
     if (alternatives.length === 0) {
         return null;
     }
 
-    const choice = alternatives[Math.floor(Math.random() * alternatives.length)].replace(/\$who/g, who);
+    let choice = alternatives[Math.floor(Math.random() * alternatives.length)].replace(/\$who/g, who);
+    const chance = CHANCE.exec(choice);
+    if (chance) {
+        choice = choice.slice(chance[0].length);
+        if (!alwaysFire && Math.random() * 100 >= Number(chance[1])) {
+            return { skipped: true };
+        }
+    }
     if (/^<react>/i.test(choice)) {
         const reactions = parseReactions(choice.replace(/^<react>\s*/i, ''));
         return reactions.length > 0 ? { reactions } : null;
@@ -115,7 +132,7 @@ function formatFactoid(key, value, who) {
     return { content: text.length > DISCORD_MAX_LENGTH ? `${text.slice(0, DISCORD_MAX_LENGTH - 1)}…` : text };
 }
 
-// Returns the formatFactoid result ({ content } or { reactions }) for a message, or null if it doesn't match a factoid
+// Returns the formatFactoid result ({ content }, { reactions } or { skipped }) for a message, or null if it doesn't match a factoid
 async function getFactoidReply(content, who) {
     const key = normalizeKey(content);
     if (!key || key.length > MAX_KEY_LENGTH) {
@@ -128,7 +145,7 @@ async function getFactoidReply(content, who) {
         return null;
     }
     const reply = formatFactoid(row.factoid_key.trim(), row.factoid_value, who);
-    if (reply) {
+    if (reply && !reply.skipped) {
         incrementRequestedCount(row.factoid_key);
     }
     return reply;
@@ -178,4 +195,4 @@ function parseCreatedTime(createdTime) {
     return Math.floor(Date.UTC(y, mo - 1, d, h, mi, s) / 1000);
 }
 
-module.exports = { getFactoidReply, getRandomFactoid, forgetFactoid, findFactoid, normalizeKey, formatFactoid, MAX_KEY_LENGTH };
+module.exports = { getFactoidReply, getRandomFactoid, forgetFactoid, findFactoid, normalizeKey, stripAddress, formatFactoid, MAX_KEY_LENGTH };

@@ -65,7 +65,7 @@ module.exports = {
 
         // Check for specific commands and actions
 
-        // Randomly react to about 1 in 20 of this user's messages
+        // Randomly react to about 1 in 20 of Dromio's messages
         if (inAllowedChannel && message.author.id === '152091588162617345' && Math.random() < 1 / 20) {
             message.react('555924565310570497').catch(err => console.error('Error adding random reaction:', err.message));
         }
@@ -82,7 +82,8 @@ module.exports = {
                     for (const emoji of factoid.reactions) {
                         await message.react(emoji).catch(err => console.error(`Error reacting with ${emoji}:`, err.message));
                     }
-                } else {
+                } else if (!factoid?.skipped) {
+                    // A '{NN}' factoid that lost its roll stays quiet instead of learning from the message
                     const reply = factoid?.content ?? await learnFactoid(message.content, message.author.id);
                     if (reply) {
                         await message.channel.send({ content: reply, allowedMentions: { parse: [] } });

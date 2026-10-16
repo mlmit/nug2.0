@@ -16,7 +16,7 @@ module.exports = {
 
             const who = interaction.member?.displayName ?? interaction.user.username;
             // Fall back to the raw value for <react> factoids and values that are empty after markup
-            const text = formatFactoid(factoid.key, factoid.value, who)?.content ?? `${factoid.key} is ${factoid.value.trim()}`;
+            const text = formatFactoid(factoid.key, factoid.value, who, { alwaysFire: true })?.content ?? `${factoid.key} is ${factoid.value.trim()}`;
 
             // Show the key (a <reply> factoid hides it) plus whoever taught it and when, if known
             let footer = `\n-# "${factoid.key}"`;
