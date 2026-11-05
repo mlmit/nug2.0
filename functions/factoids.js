@@ -3,14 +3,21 @@ const db = require('../db/dbConnector.js');
 const MAX_KEY_LENGTH = 128;
 const DISCORD_MAX_LENGTH = 2000;
 
+// Keys keep the case they were taught with but match case-insensitively; this index keeps that lookup fast
+db.suxdb.run(`CREATE INDEX IF NOT EXISTS factoids_key_nocase ON factoids (factoid_key COLLATE NOCASE)`, (err) => {
+    if (err) {
+        console.error('Error creating factoids_key_nocase index:', err.message);
+    }
+});
+
 // Removes a leading "Nug, " / "nug: " used to address the bot
 function stripAddress(content) {
     return content.trim().replace(/^nug[,:]\s*/i, '');
 }
 
-// Turns a chat message into a lookup key: trimmed, lowercased, "Nug," prefix and one trailing '?' removed
+// Turns a chat message into a lookup key: trimmed, "Nug," prefix and one trailing '?' removed
 function normalizeKey(content) {
-    return stripAddress(content).replace(/\?$/, '').trim().toLowerCase();
+    return stripAddress(content).replace(/\?$/, '').trim();
 }
 
 // Keys were imported from infobot with a trailing space, so match with and without it
@@ -18,17 +25,19 @@ function keyVariants(key) {
     return [key, `${key} `, `${key}  `];
 }
 
+// Matches case-insensitively, preferring a key with the exact same case
 function findFactoid(key) {
     return new Promise((resolve, reject) => {
         db.suxdb.get(
-            `SELECT factoid_key, factoid_value FROM factoids WHERE factoid_key IN (?, ?, ?) LIMIT 1`,
-            keyVariants(key),
+            `SELECT factoid_key, factoid_value FROM factoids WHERE factoid_key COLLATE NOCASE IN (?, ?, ?)
+             ORDER BY factoid_key IN (?, ?, ?) DESC LIMIT 1`,
+            [...keyVariants(key), ...keyVariants(key)],
             (err, row) => (err ? reject(err) : resolve(row)),
         );
     });
 }
 
-// Deletes every stored variant of the key; returns { key, value } of the forgotten factoid, or null
+// Deletes every stored variant of the key, in any case; returns { key, value } of the forgotten factoid, or null
 async function forgetFactoid(content) {
     const key = normalizeKey(content);
     if (!key || key.length > MAX_KEY_LENGTH) {
@@ -42,7 +51,7 @@ async function forgetFactoid(content) {
 
     await new Promise((resolve, reject) => {
         db.suxdb.run(
-            `DELETE FROM factoids WHERE factoid_key IN (?, ?, ?)`,
+            `DELETE FROM factoids WHERE factoid_key COLLATE NOCASE IN (?, ?, ?)`,
             keyVariants(key),
             (err) => (err ? reject(err) : resolve()),
         );

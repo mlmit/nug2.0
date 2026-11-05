@@ -2,7 +2,7 @@ const db = require('../db/dbConnector.js');
 const { findFactoid, normalizeKey, stripAddress, MAX_KEY_LENGTH } = require('./factoids.js');
 
 // Statements starting with these are questions, not facts ("what is love")
-const QUESTION_WORDS = /^(what|who|where|when|why|how|which)\b/;
+const QUESTION_WORDS = /^(what|who|where|when|why|how|which)\b/i;
 
 // Parses "<key> is/are <value>", "no, <key> is <value>" and "<key> is also <value>",
 // optionally addressed as "Nug, ...". The value may start with '{NN}', a percentage chance of responding.
@@ -84,7 +84,8 @@ async function learnFactoid(content, authorId) {
         `UPDATE factoids SET factoid_value = ?, created_by = ?, created_time = datetime('now') WHERE factoid_key = ?`,
         [` ${newValue}`, authorId, existing.factoid_key],
     );
-    return mode === 'replace' ? `OK, "${key}" has been updated.` : `OK, added that to "${key}".`;
+    const storedKey = existing.factoid_key.trim();
+    return mode === 'replace' ? `OK, "${storedKey}" has been updated.` : `OK, added that to "${storedKey}".`;
 }
 
 module.exports = { learnFactoid, parseStatement, appendValue };
