@@ -18,7 +18,12 @@ REPORT_ONLY=0
 [[ "${1:-}" == "--report-only" ]] && REPORT_ONLY=1
 NUG() { sudo -u nug -H "$@"; }
 say() { printf '%s\n' "$*"; }
-result() { say "RESULT: $*"; exit "${2:-0}"; }
+# Remaining production advisories, e.g. "0 vulnerabilities" or "2 high, 1 moderate"
+audit_summary() { (cd "$APP" && NUG npm audit --omit=dev --json 2>/dev/null) | node -e '
+let v={};try{v=JSON.parse(require("fs").readFileSync(0)).metadata.vulnerabilities}catch{}
+const s=Object.entries(v).filter(([k,n])=>k!=="total"&&n>0).map(([k,n])=>n+" "+k);
+console.log(s.length?s.join(", ")+" (needs manual fix, e.g. an override or major bump)":"0 vulnerabilities")'; }
+result() { say "RESULT: $1; audit: $(audit_summary)"; exit "${2:-0}"; }
 
 cd "$APP" || result "FAILED cannot cd $APP" 1
 
@@ -113,7 +118,6 @@ rollback() {
 NUG npm ci --no-fund --no-audit >/dev/null 2>&1 || rollback "npm ci failed in production"
 NUG node scripts/check.js || rollback "smoke test failed in production"
 restart_and_verify || rollback "bot did not come back online after restart"
-NUG npm audit --omit=dev 2>/dev/null | tail -1
 
 git add package.json package-lock.json
 git -c user.name="Nug manager (Hermes)" -c user.email="hermes@nug2026" commit -q -m "Update dependencies (patch/minor and security fixes)

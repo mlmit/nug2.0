@@ -35,4 +35,13 @@ You must rerun `deploy-commands.js` whenever you add a command, remove one, or c
   - **Backups:** `functions/dbBackup.js`, started from `index.js`, snapshots both DBs into `db/backups/` (gitignored) with `VACUUM INTO`. It checks hourly, backs up when the newest copy is 24h old, verifies each copy with `quick_check`, and keeps 5 per database. Connections set a `busyTimeout` so writes wait out a backup instead of failing.
   - `dbConnector.js` resolves the entries in `paths.json` relative to the repo root, so keep them relative (e.g. `db/doomsux.sqlite`) and don't use absolute paths.
 - Import builders and constants from `discord.js`, not `@discordjs/builders` (it's only a transitive dependency). Use `flags: MessageFlags.Ephemeral` for private replies; `ephemeral: true` is deprecated.
-- `package.json` has an `overrides` entry pinning `mathjs` (a dependency of the dice roller) to 15.x to fix a security advisory. Retest `/roll` if you change it.
+- `package.json` `overrides` fix security advisories in transitive dependencies:
+  - `mathjs` ^15 (used by the dice roller). Retest `/roll` if you change it.
+  - `node-gyp` ^13 and `tar` ^8, because sqlite3 6.0.1 pins node-gyp 12.x and tar ^7. These are only used when sqlite3 builds from source. That build was verified with the overrides in place. Drop them once sqlite3 ships newer pins.
+- `allowScripts` in `package.json` is npm 11's per-version install-script allowlist. Only canvas and sqlite3 are approved. After bumping either one, run `npm install-scripts approve canvas sqlite3`; otherwise its native build is skipped.
+
+## Maintenance
+
+- `node scripts/check.js` is the smoke test. It loads every command, event and helper without logging in, checks command names are unique, and exercises canvas and sqlite3. It needs a `config.json`, but placeholder values work.
+- `scripts/update-deps.sh` runs weekly from Hermes on the VM (as user hermes). It reports Node/pm2/outdated/audit status, applies patch/minor and non-breaking audit updates in a staging copy (`~/nug-staging`), and runs the smoke test there. It then deploys to production: `npm ci` and the check as nug, `pm2 restart`, and a wait for the Ready line. If any step fails it rolls back. On success it commits and pushes. Major version bumps are reported only. Pass `--report-only` to just check. It refuses to run if `/opt/nug` has uncommitted changes or isn't at `deploy/master`.
+- Node comes from the nodesource apt repo and is updated with OS patching. pm2 is installed globally as root, so the VM admin has to run `sudo npm i -g pm2` and then `sudo -u nug -H pm2 update`.
