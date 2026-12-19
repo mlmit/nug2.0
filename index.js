@@ -36,8 +36,14 @@ for (const file of eventFiles) {
 		client.on(event.name, (...args) => event.execute(...args));
 	}
 }
+// Log errors instead of letting them crash the process (Node exits on an unhandled rejection)
+process.on('unhandledRejection', error => console.error('Unhandled promise rejection:', error));
+client.on('error', error => console.error('Discord client error:', error));
+
 function kumaCheckin() {
-	fetch('http://10.10.0.22:3001/api/push/M9qRCu4fyj?status=up&msg=OK&ping=');
+	// If Uptime Kuma is down, a failed push must not take the bot down with it
+	fetch('http://10.10.0.22:3001/api/push/M9qRCu4fyj?status=up&msg=OK&ping=')
+		.catch(error => console.error('Uptime Kuma check-in failed:', error.message));
 };
 
 setInterval(kumaCheckin, 59000);

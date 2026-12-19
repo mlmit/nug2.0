@@ -1,15 +1,6 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
-const sqlite3 = require('sqlite3').verbose();
-const path = require('path');
-
-// Create or open the SQLite database
-const db = new sqlite3.Database(path.resolve(__dirname, '../../db/seen.sqlite'), (err) => {
-    if (err) {
-        console.error('Error opening database:', err.message);
-    } else {
-        console.log('Connected to the SQLite database.');
-    }
-});
+// Shared connection, which sets a busyTimeout so lookups wait out a backup instead of failing
+const db = require('../../db/dbConnector.js').seendb;
 
 module.exports = {
     data: new SlashCommandBuilder()

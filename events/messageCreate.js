@@ -37,7 +37,8 @@ module.exports = {
             return;
         }
         // Log message details
-        console.log(`Message from ${message.member.displayName}: ${message.content}`);
+        // member is null in DMs
+        console.log(`Message from ${message.member?.displayName ?? message.author.username}: ${message.content}`);
 
         // Record the user's last seen data in the SQLite database
         const userId = message.author.id;
