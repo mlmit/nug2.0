@@ -72,15 +72,22 @@ fi
 rm -rf node_modules && npm ci --no-fund --no-audit >/dev/null 2>&1 || result "FAILED clean npm ci of updated lockfile in staging" 1
 node scripts/check.js || result "FAILED smoke test in staging; production untouched" 1
 
-# The lockfile's root name follows the directory, so match production's before comparing
-node -e '
-const fs=require("fs"),f=process.argv[1],name=process.argv[2],l=JSON.parse(fs.readFileSync(f));
-l.name=name; if (l.packages && l.packages[""]) l.packages[""].name=name;
-fs.writeFileSync(f, JSON.stringify(l,null,2)+"\n");' package-lock.json "$(node -p 'require("/opt/nug/package-lock.json").name')"
-if cmp -s package.json "$APP/package.json" && cmp -s package-lock.json "$APP/package-lock.json"; then
+# Compare what would actually be installed (name@version+integrity), ignoring lockfile cosmetics
+# such as the root name (which follows the directory) and npm re-hoisting an unchanged package
+pkgset() { node -e '
+const l=require(process.argv[1]);
+const s=Object.entries(l.packages||{}).filter(([k])=>k).map(([k,v])=>k.slice(k.lastIndexOf("node_modules/")+13)+"@"+v.version+" "+(v.integrity||""));
+console.log([...new Set(s)].sort().join("\n"))' "$1"; }
+same_pkg_json=$(node -e 'const [a,b]=process.argv.slice(1).map(f=>JSON.stringify(require(f)));process.exit(a===b?0:1)' "$STAGE/package.json" "$APP/package.json" && echo y)
+if [[ "$same_pkg_json" == y && "$(pkgset "$STAGE/package-lock.json")" == "$(pkgset "$APP/package-lock.json")" ]]; then
 	say "== npm outdated (majors not applied)"; npm outdated 2>/dev/null || true
 	result "UP-TO-DATE nothing to apply"
 fi
+# Keep production's root name so the lockfile diff stays clean
+node -e '
+const fs=require("fs"),[f,ref]=process.argv.slice(1),l=JSON.parse(fs.readFileSync(f)),r=require(ref);
+l.name=r.name; if (l.packages?.[""]) { if (r.packages?.[""]?.name) l.packages[""].name=r.packages[""].name; else delete l.packages[""].name; }
+fs.writeFileSync(f, JSON.stringify(l,null,2)+"\n");' "$STAGE/package-lock.json" "$APP/package-lock.json"
 changes=$(npm ls --depth=0 2>/dev/null | tail -n +2)
 before=$(cd "$APP" && NUG npm ls --depth=0 2>/dev/null | tail -n +2)
 
