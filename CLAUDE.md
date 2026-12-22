@@ -34,6 +34,7 @@ You must rerun `deploy-commands.js` whenever you add a command, remove one, or c
   - `seen.sqlite`: `messageCreate.js` and `commands/utility/seen.js` each open their own connection via a path relative to `__dirname`.
   - `doomsux.sqlite` (table `doomsuxes`): accessed through `db/dbConnector.js`, which also exports a `seendb` connection.
   - **Backups:** `functions/dbBackup.js`, started from `index.js`, snapshots both DBs into `db/backups/` (gitignored) with `VACUUM INTO`. It checks hourly, backs up when the newest copy is 24h old, verifies each copy with `quick_check`, and keeps 5 per database. Connections set a `busyTimeout` so writes wait out a backup instead of failing.
+  - **Factoid history:** `factoid_history` in `doomsux.sqlite` records who changed what (learn, replace, append, forget) with the old and new values, and is kept indefinitely. All factoid writes must go through `changeFactoids` in `functions/factoidHistory.js` (only `requested_count` is exempt). `/forget` does not erase the history copy; purging one means deleting its rows, and it remains in older database backups until they expire.
   - `dbConnector.js` resolves the entries in `paths.json` relative to the repo root, so keep them relative (e.g. `db/doomsux.sqlite`) and don't use absolute paths.
 - Import builders and constants from `discord.js`, not `@discordjs/builders` (it's only a transitive dependency). Use `flags: MessageFlags.Ephemeral` for private replies; `ephemeral: true` is deprecated.
 - `package.json` `overrides` fix security advisories in transitive dependencies:

@@ -1,5 +1,6 @@
 const log = require('./log.js');
 const db = require('../db/dbConnector.js');
+const { changeFactoids } = require('./factoidHistory.js');
 
 const MAX_KEY_LENGTH = 128;
 const DISCORD_MAX_LENGTH = 2000;
@@ -27,37 +28,40 @@ function keyVariants(key) {
 }
 
 // Matches case-insensitively, preferring a key with the exact same case
-function findFactoid(key) {
-    return new Promise((resolve, reject) => {
-        db.suxdb.get(
+function findFactoid(key, connection) {
+    const get = connection
+        ? connection.get
+        : (sql, params) => new Promise((resolve, reject) => {
+            db.suxdb.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)));
+        });
+    return get(
             `SELECT factoid_key, factoid_value FROM factoids WHERE factoid_key COLLATE NOCASE IN (?, ?, ?)
-             ORDER BY factoid_key IN (?, ?, ?) DESC LIMIT 1`,
-            [...keyVariants(key), ...keyVariants(key)],
-            (err, row) => (err ? reject(err) : resolve(row)),
-        );
-    });
+         ORDER BY factoid_key IN (?, ?, ?) DESC LIMIT 1`,
+        [...keyVariants(key), ...keyVariants(key)],
+    );
 }
 
 // Deletes every stored variant of the key, in any case; returns { key, value } of the forgotten factoid, or null
-async function forgetFactoid(content) {
+async function forgetFactoid(content, userId) {
     const key = normalizeKey(content);
     if (!key || key.length > MAX_KEY_LENGTH) {
         return null;
     }
 
-    const row = await findFactoid(key);
-    if (!row) {
-        return null;
-    }
+    return changeFactoids(async (tx) => {
+        const row = await findFactoid(key, tx);
+        if (!row) {
+            return null;
+        }
 
-    await new Promise((resolve, reject) => {
-        db.suxdb.run(
-            `DELETE FROM factoids WHERE factoid_key COLLATE NOCASE IN (?, ?, ?)`,
-            keyVariants(key),
-            (err) => (err ? reject(err) : resolve()),
-        );
+        const where = 'WHERE factoid_key COLLATE NOCASE IN (?, ?, ?)';
+        const doomed = await tx.all(`SELECT factoid_key, factoid_value FROM factoids ${where}`, keyVariants(key));
+        for (const old of doomed) {
+            await tx.record({ userId, action: 'forget', key: old.factoid_key, oldValue: old.factoid_value });
+        }
+        await tx.run(`DELETE FROM factoids ${where}`, keyVariants(key));
+        return { key: row.factoid_key.trim(), value: row.factoid_value.trim() };
     });
-    return { key: row.factoid_key.trim(), value: row.factoid_value.trim() };
 }
 
 // storedKey is the factoid_key exactly as stored (with its trailing space)

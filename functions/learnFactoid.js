@@ -1,4 +1,4 @@
-const db = require('../db/dbConnector.js');
+const { changeFactoids } = require('./factoidHistory.js');
 const { findFactoid, normalizeKey, stripAddress, MAX_KEY_LENGTH } = require('./factoids.js');
 
 // Statements starting with these are questions, not facts ("what is love")
@@ -42,12 +42,6 @@ function parseStatement(content) {
     return { key, value: stored, mode };
 }
 
-function run(sql, params) {
-    return new Promise((resolve, reject) => {
-        db.suxdb.run(sql, params, (err) => (err ? reject(err) : resolve()));
-    });
-}
-
 // Infobot-style alternatives are joined with '|'; plain text reads better joined with ' or '
 function appendValue(existing, addition) {
     const usesMarkup = /<reply>|<action>|<react>|\||^\s*\{\d{1,2}\}/i.test(existing) || /^(<reply>|<action>|<react>|\{\d{1,2}\})/i.test(addition);
@@ -63,29 +57,46 @@ async function learnFactoid(content, authorId) {
     }
 
     const { key, value, mode } = statement;
-    const existing = await findFactoid(key);
-
-    if (!existing) {
-        // Keys and values are stored with the padding the original infobot import used
-        await run(
-            `INSERT OR IGNORE INTO factoids (factoid_key, factoid_value, created_by, created_time, requested_count)
-             VALUES (?, ?, ?, datetime('now'), 0)`,
-            [`${key} `, ` ${value}`, authorId],
-        );
-        return mode === 'add' ? null : `OK, I'll remember "${key}".`;
-    }
-
-    if (mode === 'add') {
+    // Most "x is y" chatter about a known key changes nothing, so don't open a transaction for it
+    if (mode === 'add' && await findFactoid(key)) {
         return null;
     }
 
-    const newValue = mode === 'replace' ? value : appendValue(existing.factoid_value, value);
-    await run(
-        `UPDATE factoids SET factoid_value = ?, created_by = ?, created_time = datetime('now') WHERE factoid_key = ?`,
-        [` ${newValue}`, authorId, existing.factoid_key],
-    );
-    const storedKey = existing.factoid_key.trim();
-    return mode === 'replace' ? `OK, "${storedKey}" has been updated.` : `OK, added that to "${storedKey}".`;
+    return changeFactoids(async (tx) => {
+        const existing = await findFactoid(key, tx);
+
+        if (!existing) {
+            // Keys and values are stored with the padding the original infobot import used
+            const added = await tx.run(
+                `INSERT OR IGNORE INTO factoids (factoid_key, factoid_value, created_by, created_time, requested_count)
+                 VALUES (?, ?, ?, datetime('now'), 0)`,
+                [`${key} `, ` ${value}`, authorId],
+            );
+            if (added) {
+                await tx.record({ userId: authorId, action: 'learn', key: `${key} `, newValue: ` ${value}` });
+            }
+            return mode === 'add' ? null : `OK, I'll remember "${key}".`;
+        }
+
+        if (mode === 'add') {
+            return null;
+        }
+
+        const newValue = mode === 'replace' ? value : appendValue(existing.factoid_value, value);
+        await tx.run(
+            `UPDATE factoids SET factoid_value = ?, created_by = ?, created_time = datetime('now') WHERE factoid_key = ?`,
+            [` ${newValue}`, authorId, existing.factoid_key],
+        );
+        await tx.record({
+            userId: authorId,
+            action: mode,
+            key: existing.factoid_key,
+            oldValue: existing.factoid_value,
+            newValue: ` ${newValue}`,
+        });
+        const storedKey = existing.factoid_key.trim();
+        return mode === 'replace' ? `OK, "${storedKey}" has been updated.` : `OK, added that to "${storedKey}".`;
+    });
 }
 
 module.exports = { learnFactoid, parseStatement, appendValue };

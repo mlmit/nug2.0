@@ -13,13 +13,13 @@ module.exports = {
     async execute(interaction) {
         const key = interaction.options.getString('key');
         try {
-            const forgotten = await forgetFactoid(key);
+            const forgotten = await forgetFactoid(key, interaction.user.id);
             if (!forgotten) {
                 return interaction.reply({ content: `I don't know anything about "${key}".`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
             }
 
-            // Log the full factoid so it can be restored by hand if needed
-            log.info('factoid', `Factoid forgotten by ${interaction.user.tag}: ${JSON.stringify(forgotten)}`);
+            // The old value is kept in factoid_history, so it can be restored by hand if needed
+            log.info('factoid', `Factoid forgotten by ${interaction.user.username} (${interaction.user.id})`);
             const value = forgotten.value.length > 1500 ? `${forgotten.value.slice(0, 1500)}…` : forgotten.value;
             await interaction.reply({ content: `I forgot "${forgotten.key}" (it was: ${value})`, allowedMentions: { parse: [] } });
         } catch (error) {
