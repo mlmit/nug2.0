@@ -1,4 +1,4 @@
-const { Events, AttachmentBuilder } = require('discord.js');
+const { Events, AttachmentBuilder, ChannelType } = require('discord.js');
 const heicConvert = require('heic-convert');
 const axios = require('axios');
 const sqlite3 = require('sqlite3').verbose();
@@ -40,29 +40,34 @@ module.exports = {
         // member is null in DMs
         console.log(`Message from ${message.member?.displayName ?? message.author.username}: ${message.content}`);
 
-        // Record the user's last seen data in the SQLite database
-        const userId = message.author.id;
-        const username = message.author.tag;
-        const content = message.content;
-        const date = new Date();
-        const dateString = date.toLocaleDateString();
-        const timeString = date.toLocaleTimeString();
-
-        // Insert or update the user's last seen data in the database
-        db.run(`INSERT INTO seen (user_id, username, last_message, date, time) 
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET 
-                username = excluded.username,
-                last_message = excluded.last_message,
-                date = excluded.date,
-                time = excluded.time`, [userId, username, content, dateString, timeString], (err) => {
-            if (err) {
-                console.error('Error updating seen data:', err.message);
-            }
-        });        
-        
-        // Everything below except HEIC conversion only runs in the allowed channels
         const inAllowedChannel = isAllowedChannel(message.channelId, message.channel);
+
+        // /seen repeats this text, so only record what was said where the bot responds.
+        // Private threads are left out even under an allowed channel.
+        if (inAllowedChannel && message.channel.type !== ChannelType.PrivateThread) {
+            // Record the user's last seen data in the SQLite database
+            const userId = message.author.id;
+            const username = message.author.tag;
+            const content = message.content;
+            const date = new Date();
+            const dateString = date.toLocaleDateString();
+            const timeString = date.toLocaleTimeString();
+
+            // Insert or update the user's last seen data in the database
+            db.run(`INSERT INTO seen (user_id, username, last_message, date, time) 
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(user_id) DO UPDATE SET 
+                    username = excluded.username,
+                    last_message = excluded.last_message,
+                    date = excluded.date,
+                    time = excluded.time`, [userId, username, content, dateString, timeString], (err) => {
+                if (err) {
+                    console.error('Error updating seen data:', err.message);
+                }
+            });
+        }
+
+        // Everything below except HEIC conversion only runs in the allowed channels
 
         // Check for specific commands and actions
 

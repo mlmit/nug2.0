@@ -55,7 +55,7 @@ rm -rf "$STAGE" && mkdir -p "$STAGE"
 git archive HEAD | tar -x -C "$STAGE"
 cd "$STAGE" || result "FAILED staging" 1
 node -e '
-const keys = ["token","clientId","guildId","wolframID","wolframAPI","imgFlipUser","imgFlipPass","alphaVantageKey","braveApiKey"];
+const keys = ["token","clientId","guildId","wolframID","wolframAPI","imgFlipUser","imgFlipPass","alphaVantageKey"];
 require("fs").writeFileSync("config.json", JSON.stringify(Object.fromEntries(keys.map(k => [k, "dummy"]))));'
 npm ci --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm ci in staging (current lockfile)" 1
 npm update --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm update in staging" 1

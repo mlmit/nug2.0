@@ -1,5 +1,5 @@
 // Channels where the bot responds: slash commands, factoids and reactions.
-// /seen tracking and HEIC conversion still run everywhere.
+// /seen only records messages from these channels; HEIC conversion runs everywhere.
 const ALLOWED_CHANNEL_IDS = [
     '537669803884806146', // #general-gamers
     '564860078004633600', // #test
