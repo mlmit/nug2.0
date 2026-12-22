@@ -1,7 +1,8 @@
 const { Client, Collection, GatewayIntentBits } = require('discord.js');
 const fs = require('node:fs');
 const path = require('node:path');
-const { token } = require('./config.json');
+const { token, kumaPushUrl } = require('./config.json');
+const { startKumaCheckin } = require('./functions/kumaCheckin.js');
 const { startBackupSchedule } = require('./functions/dbBackup.js');
 
 // Nothing the bot sends may ping anyone, since it often repeats what users typed
@@ -41,13 +42,7 @@ for (const file of eventFiles) {
 process.on('unhandledRejection', error => console.error('Unhandled promise rejection:', error));
 client.on('error', error => console.error('Discord client error:', error));
 
-function kumaCheckin() {
-	// If Uptime Kuma is down, a failed push must not take the bot down with it
-	fetch('http://10.10.0.22:3001/api/push/M9qRCu4fyj?status=up&msg=OK&ping=')
-		.catch(error => console.error('Uptime Kuma check-in failed:', error.message));
-};
-
-setInterval(kumaCheckin, 59000);
+startKumaCheckin(client, kumaPushUrl);
 
 // Back up the SQLite databases every 24 hours, keeping 5 copies of each
 startBackupSchedule();
