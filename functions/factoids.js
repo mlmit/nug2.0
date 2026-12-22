@@ -1,3 +1,4 @@
+const log = require('./log.js');
 const db = require('../db/dbConnector.js');
 
 const MAX_KEY_LENGTH = 128;
@@ -6,7 +7,7 @@ const DISCORD_MAX_LENGTH = 2000;
 // Keys keep the case they were taught with but match case-insensitively; this index keeps that lookup fast
 db.suxdb.run(`CREATE INDEX IF NOT EXISTS factoids_key_nocase ON factoids (factoid_key COLLATE NOCASE)`, (err) => {
     if (err) {
-        console.error('Error creating factoids_key_nocase index:', err.message);
+        log.error('factoid', 'Error creating factoids_key_nocase index', err);
     }
 });
 
@@ -66,7 +67,7 @@ function incrementRequestedCount(storedKey) {
         [storedKey],
         (err) => {
             if (err) {
-                console.error('Error updating factoid requested_count:', err.message);
+                log.error('factoid', 'Error updating requested_count', err);
             }
         },
     );

@@ -1,3 +1,4 @@
+const log = require('./log.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const sqlite3 = require('sqlite3');
@@ -78,7 +79,7 @@ async function backupDatabase({ name, connection }) {
 
     const bytes = fs.statSync(finalPath).size;
     const size = bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
-    console.log(`Backed up ${name} database to ${path.basename(finalPath)} (${size}, keeping ${Math.min(backups.length, KEEP_COPIES)})`);
+    log.info('backup', `Backed up ${name} database to ${path.basename(finalPath)} (${size}, keeping ${Math.min(backups.length, KEEP_COPIES)})`);
 }
 
 async function runDueBackups() {
@@ -99,11 +100,11 @@ async function runDueBackups() {
             try {
                 await backupDatabase(database);
             } catch (error) {
-                console.error(`Error backing up ${database.name} database:`, error.message);
+                log.error('backup', `Error backing up ${database.name} database`, error);
             }
         }
     } catch (error) {
-        console.error('Error running database backups:', error.message);
+        log.error('backup', 'Error running database backups', error);
     } finally {
         running = false;
     }

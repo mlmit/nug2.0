@@ -1,3 +1,4 @@
+const log = require('../functions/log.js');
 const { Events, AttachmentBuilder, ChannelType } = require('discord.js');
 const heicConvert = require('heic-convert');
 const axios = require('axios');
@@ -10,9 +11,9 @@ const { isAllowedChannel } = require('../functions/allowedChannels.js');
 // Create or open the SQLite database
 const db = new sqlite3.Database(path.resolve(__dirname, '../db/seen.sqlite'), (err) => {
     if (err) {
-        console.error('Error opening database:', err.message);
+        log.error('seen', 'Error opening database', err);
     } else {
-        console.log('Connected to the SQLite database.');
+        log.info('seen', 'Connected to the SQLite database');
         // Create the table if it doesn't exist
         db.run(`CREATE TABLE IF NOT EXISTS seen (
             user_id TEXT PRIMARY KEY,
@@ -36,10 +37,6 @@ module.exports = {
         if (message.author.id === '1192487272457719858') {
             return;
         }
-        // Log message details
-        // member is null in DMs
-        console.log(`Message from ${message.member?.displayName ?? message.author.username}: ${message.content}`);
-
         const inAllowedChannel = isAllowedChannel(message.channelId, message.channel);
 
         // /seen repeats this text, so only record what was said where the bot responds.
@@ -62,7 +59,7 @@ module.exports = {
                     date = excluded.date,
                     time = excluded.time`, [userId, username, content, dateString, timeString], (err) => {
                 if (err) {
-                    console.error('Error updating seen data:', err.message);
+                    log.error('seen', 'Error updating seen data', err);
                 }
             });
         }
@@ -73,7 +70,7 @@ module.exports = {
 
         // Randomly react to about 1 in 20 of Dromio's messages
         if (inAllowedChannel && message.author.id === '152091588162617345' && Math.random() < 1 / 20) {
-            message.react('555924565310570497').catch(err => console.error('Error adding random reaction:', err.message));
+            message.react('555924565310570497').catch(err => log.error('reaction', 'Error adding random reaction', err));
         }
 
         // Reply with a factoid when the message (optionally ending in '?') matches a factoid_key,
@@ -86,7 +83,7 @@ module.exports = {
                 if (factoid?.reactions) {
                     // React in order; skip anything Discord rejects (e.g. text or an emoji from another server)
                     for (const emoji of factoid.reactions) {
-                        await message.react(emoji).catch(err => console.error(`Error reacting with ${emoji}:`, err.message));
+                        await message.react(emoji).catch(err => log.error('factoid', `Error reacting with ${emoji}`, err));
                     }
                 } else if (!factoid?.skipped) {
                     // A '{NN}' factoid that lost its roll stays quiet instead of learning from the message
@@ -96,7 +93,7 @@ module.exports = {
                     }
                 }
             } catch (error) {
-                console.error('Error handling factoid:', error);
+                log.error('factoid', 'Error handling factoid', error);
             }
         }
 
@@ -127,7 +124,7 @@ module.exports = {
                         const attachmentFile = new AttachmentBuilder(outputBuffer, { name: filename });
                         await message.channel.send({ content: 'Converted HEIC to JPEG:', files: [attachmentFile] });
                     } catch (error) {
-                        console.error(`Error occurred: ${error}`);
+                        log.error('heic', 'Error converting image', error);
                         await message.channel.send('An error occurred while converting the image.');
                     }
                 }

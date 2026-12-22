@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { forgetFactoid } = require('../../functions/factoids.js');
 
@@ -18,11 +19,11 @@ module.exports = {
             }
 
             // Log the full factoid so it can be restored by hand if needed
-            console.log(`Factoid forgotten by ${interaction.user.tag}: ${JSON.stringify(forgotten)}`);
+            log.info('factoid', `Factoid forgotten by ${interaction.user.tag}: ${JSON.stringify(forgotten)}`);
             const value = forgotten.value.length > 1500 ? `${forgotten.value.slice(0, 1500)}…` : forgotten.value;
             await interaction.reply({ content: `I forgot "${forgotten.key}" (it was: ${value})`, allowedMentions: { parse: [] } });
         } catch (error) {
-            console.error('Error forgetting factoid:', error);
+            log.error('factoid', 'Error forgetting factoid', error);
             await interaction.reply({ content: 'Something went wrong forgetting that factoid.', flags: MessageFlags.Ephemeral });
         }
     },

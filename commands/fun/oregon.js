@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder } = require('discord.js');
 
 module.exports = {
@@ -10,7 +11,7 @@ module.exports = {
         if ((Math.floor(Math.random() * 25)) < 1) {
             return interaction.reply(`Made it to Oregon - then died`);
         } else {
-            return interaction.reply(trailres).then().catch(console.error);
+            return interaction.reply(trailres).then().catch(error => log.error('oregon', 'Error replying', error));
         }
     }
 }

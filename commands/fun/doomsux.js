@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder } = require('discord.js');
 const { isValidUrl } = require('../../functions/isValidUrl.js')
 const db = require('../../db/dbConnector.js');
@@ -16,7 +17,7 @@ module.exports = {
             db.suxdb.serialize(() => {
                 db.suxdb.all(`SELECT sux sux FROM doomsuxes ORDER BY Random() LIMIT 1`, (err, row) => {
                     if (err) {
-                        console.log(err.message);
+                        log.error('doomsux', 'Error reading a sux', err);
                         return interaction.reply(`whoops`);
                     }
                     return interaction.reply(row[0].sux);

@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 // Shared connection, which sets a busyTimeout so lookups wait out a backup instead of failing
 const db = require('../../db/dbConnector.js').seendb;
@@ -16,7 +17,7 @@ module.exports = {
         // Query the database for the specified user
         db.get(`SELECT * FROM seen WHERE user_id = ?`, [user.id], (err, row) => {
             if (err) {
-                console.error('Error retrieving seen data:', err.message);
+                log.error('seen', 'Error retrieving seen data', err);
                 interaction.reply({ content: 'An error occurred while retrieving data.', flags: MessageFlags.Ephemeral });
                 return;
             }

@@ -1,3 +1,4 @@
+const log = require('./log.js');
 const axios = require('axios');
 
 const API = 'https://api.redgifs.com/v2';
@@ -90,18 +91,13 @@ async function searchRedgifs({ niche, requiredTags, excludedTags = [] }) {
             if (candidates.length > 0) {
                 const pick = randomItem(candidates);
                 remember(pick.id);
-                console.log(`RedGifs ${niche} ${JSON.stringify(attempt)} returned ${pick.urls.hd} (${candidates.length}/${results.length} matched)`);
                 return pick.urls.hd;
             }
         }
-        console.error(`RedGifs found nothing new in niche ${niche}`);
+        log.warn('redgifs', `Found nothing new in niche ${niche}`);
         return null;
     } catch (error) {
-        console.error('Error in searchRedgifs:', error.message);
-        if (error.response) {
-            console.error('API Response Status:', error.response.status);
-            console.error('API Response Data:', error.response.data);
-        }
+        log.error('redgifs', 'Search failed', error);
         return null;
     }
 }

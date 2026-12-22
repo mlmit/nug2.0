@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder } = require('discord.js');
 const lib = require("../../functions/redgifsSearch.js");
 
@@ -20,7 +21,7 @@ module.exports = {
 
 			await interaction.editReply(`TITS || ${mediaUrl} ||`);
 		} catch (error) {
-			console.error('Error in tits command:', error);
+			log.error('tits', 'Command error', error);
 			await interaction.editReply('Sorry, I couldn\'t find any tits this time 😔');
 		}
 	},

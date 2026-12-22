@@ -41,6 +41,13 @@ You must rerun `deploy-commands.js` whenever you add a command, remove one, or c
   - `node-gyp` ^13 and `tar` ^8, because sqlite3 6.0.1 pins node-gyp 12.x and tar ^7. These are only used when sqlite3 builds from source. That build was verified with the overrides in place. Drop them once sqlite3 ships newer pins.
 - `allowScripts` in `package.json` is npm 11's per-version install-script allowlist. Only canvas and sqlite3 are approved. After bumping either one, run `npm install-scripts approve canvas sqlite3`; otherwise its native build is skipped.
 
+## Logging
+
+- Use `functions/log.js` (`info`, `warn`, `error(source, message, err)`), not `console`, in bot code. pm2 captures the output.
+- Never log message text, command arguments, request settings or response bodies; chat history already lives on Discord. Pass errors as the third argument, so only name, message, code, status and stack are written.
+- `interactionCreate.js` logs one line per slash command (who, ok/FAILED, duration) through `log.runCommand`; `log.error` during a command marks it failed. Errors in database callbacks that finish after `execute` returns are logged but don't change that line.
+- `scripts/update-deps.sh` waits for the `Ready! Logged in as` line, so keep that text.
+
 ## Maintenance
 
 - `node scripts/check.js` is the smoke test. It loads every command, event and helper without logging in, checks command names are unique, and exercises canvas and sqlite3. It needs a `config.json`, but placeholder values work.

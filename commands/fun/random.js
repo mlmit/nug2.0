@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getRandomFactoid, formatFactoid } = require('../../functions/factoids.js');
 
@@ -35,7 +36,7 @@ module.exports = {
             // Mentions render as names but never ping
             await interaction.reply({ content: body + footer, allowedMentions: { parse: [] } });
         } catch (error) {
-            console.error('Error getting random factoid:', error);
+            log.error('factoid', 'Error getting random factoid', error);
             await interaction.reply({ content: 'Something went wrong fetching a random factoid.', flags: MessageFlags.Ephemeral });
         }
     },

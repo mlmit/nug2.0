@@ -4,6 +4,7 @@ const path = require('node:path');
 const { token, kumaPushUrl } = require('./config.json');
 const { startKumaCheckin } = require('./functions/kumaCheckin.js');
 const { startBackupSchedule } = require('./functions/dbBackup.js');
+const log = require('./functions/log.js');
 
 // Nothing the bot sends may ping anyone, since it often repeats what users typed
 const client = new Client({ allowedMentions: { parse: [] }, intents: [ GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildIntegrations, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildEmojisAndStickers, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildMessageTyping, GatewayIntentBits.GuildWebhooks, GatewayIntentBits.GuildPresences, GatewayIntentBits.DirectMessages ] });
@@ -21,7 +22,7 @@ for (const folder of commandFolders) {
 		if ('data' in command && 'execute' in command) {
 			client.commands.set(command.data.name, command);
 		} else {
-			console.log(`[WARNING] The command at ${filePath} is missing a required "data" or "execute" property.`);
+			log.warn('startup', `The command at ${filePath} is missing a required "data" or "execute" property`);
 		}
 	}
 }
@@ -39,8 +40,18 @@ for (const file of eventFiles) {
 	}
 }
 // Log errors instead of letting them crash the process (Node exits on an unhandled rejection)
-process.on('unhandledRejection', error => console.error('Unhandled promise rejection:', error));
-client.on('error', error => console.error('Discord client error:', error));
+process.on('unhandledRejection', error => log.error('process', 'Unhandled promise rejection', error));
+// Still exits, as Node would by default, so pm2 restarts the bot
+process.on('uncaughtException', error => {
+	log.error('process', 'Uncaught exception, exiting', error);
+	process.exit(1);
+});
+client.on('error', error => log.error('discord', 'Client error', error));
+client.on('warn', message => log.warn('discord', message));
+client.on('shardError', (error, id) => log.error('discord', `Shard ${id} error`, error));
+client.on('shardDisconnect', (event, id) => log.warn('discord', `Shard ${id} disconnected (code ${event.code})`));
+client.on('shardReconnecting', id => log.info('discord', `Shard ${id} reconnecting`));
+client.on('shardResume', (id, replayed) => log.info('discord', `Shard ${id} resumed (${replayed} events replayed)`));
 
 startKumaCheckin(client, kumaPushUrl);
 

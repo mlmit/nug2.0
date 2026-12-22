@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { alphaVantageKey } = require('../../config.json');
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { createCanvas, registerFont } = require('canvas');
@@ -96,7 +97,7 @@ module.exports = {
             });
 
         } catch (error) {
-            console.error('Error fetching or processing stock data:', error);
+            log.error('stock', 'Error fetching or processing stock data', error);
             await interaction.reply({ content: `Error fetching stock data: ${error.message}`, flags: MessageFlags.Ephemeral });
         }
     },

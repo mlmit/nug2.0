@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder } = require('discord.js');
 const { wolframAPI } = require('../../config.json');
 
@@ -59,7 +60,7 @@ module.exports = {
         } catch (error) {
             const errorMessage = error.message || 'An unexpected error occurred';
             await interaction.editReply(`❌ ${errorMessage}`);
-            console.error('Wolfram command error:', error);
+            log.error('wolfram', 'Command error', error);
         }
     },
 };

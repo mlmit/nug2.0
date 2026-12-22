@@ -1,3 +1,4 @@
+const log = require('../../functions/log.js');
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 
 module.exports = {
@@ -34,7 +35,7 @@ module.exports = {
             });
             
         } catch (error) {
-            console.error(error);
+            log.error('topic', 'Error updating channel topic', error);
             await interaction.editReply({ 
                 content: '❌ There was an error while updating the channel topic!'
             });

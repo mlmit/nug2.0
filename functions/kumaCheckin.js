@@ -1,3 +1,4 @@
+const log = require('./log.js');
 const { Status } = require('discord.js');
 
 const INTERVAL_MS = 59000;
@@ -24,15 +25,15 @@ function discordProblem(client, now = Date.now()) {
 // When it isn't, nothing is sent and the monitor goes down on its own.
 function startKumaCheckin(client, pushUrl) {
 	if (!pushUrl) {
-		console.log('Uptime Kuma check-in disabled: no kumaPushUrl in config.json');
+		log.info('kuma', 'Uptime Kuma check-in disabled: no kumaPushUrl in config.json');
 		return null;
 	}
 	let lastProblem = null;
 	const report = problem => { // log changes only, not every minute
 		if (problem === lastProblem) return;
 		lastProblem = problem;
-		if (problem) console.error('Uptime Kuma check-in not sent or failed:', problem);
-		else console.log('Uptime Kuma check-in recovered');
+		if (problem) log.error('kuma', `Uptime Kuma check-in not sent or failed: ${problem}`);
+		else log.info('kuma', 'Uptime Kuma check-in recovered');
 	};
 
 	async function checkin() {
