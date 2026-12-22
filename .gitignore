@@ -7,3 +7,5 @@ db/seen.sqlite
 db/seen.bak
 db/doomsux.bak
 db/backups/
+node_modules.prev/
+.deploy-next/
