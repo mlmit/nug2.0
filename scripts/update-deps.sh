@@ -6,7 +6,9 @@
 #
 # 1. Reports versions: Node, pm2, npm outdated, npm audit.
 # 2. Applies patch/minor updates and non-breaking audit fixes in a staging copy, skipping releases newer
-#    than MIN_AGE_DAYS (security fixes included), never downgrading, then runs scripts/check.js there.
+#    than MIN_AGE_DAYS (security fixes included), never downgrading. No package code runs here (--ignore-scripts).
+#    Install scripts and scripts/check.js then run as nugtest (no keys, no sudo, can't read /opt/nug), which
+#    only gets a copy: nothing it writes is read back.
 # 3. If anything changed and staging passed: installs into a side directory, swaps it in, checks,
 #    restarts pm2 and waits for "Ready! Logged in as". On failure it swaps the old node_modules back
 #    (no registry needed). A run that was cut off is undone by the next run.
@@ -27,6 +29,7 @@ STAGE="$HOME/nug-staging"
 REPORT_ONLY=0
 [[ "${1:-}" == "--report-only" ]] && REPORT_ONLY=1
 NUG() { sudo -u nug -H "$@"; }
+TEST() { sudo -u nugtest -H bash -c "cd && $1"; } # untrusted package code runs only through this
 say() { printf '%s\n' "$*"; }
 # Remaining production advisories, e.g. "0 vulnerabilities" or "2 high, 1 moderate"
 audit_summary() { (cd "$APP" && NUG npm audit --omit=dev --json 2>/dev/null) | node -e '
@@ -69,13 +72,14 @@ restart_and_verify() {
 	sleep 5
 	NUG pm2 jlist | node -e 'const p=JSON.parse(require("fs").readFileSync(0)).find(x=>x.name==="nug");process.exit(p.pm2_env.status==="online"?0:1)'
 }
-# Filesystem changes to files owned by nug
+# Filesystem changes to files owned by nug. $APP is sticky, so only hermes can remove its own $NEXT.
+clean_next() { nug_rm "$NEXT/node_modules"; rm -rf "$NEXT"; }
 nug_rm() { NUG node -e 'require("fs").rmSync(process.argv[1],{recursive:true,force:true})' "$1"; }
 nug_mv() { NUG node -e 'require("fs").renameSync(process.argv[1],process.argv[2])' "$1" "$2"; }
 restore_previous() { # put back the committed package files and the previous node_modules
 	git -C "$APP" checkout -q -- package.json package-lock.json || return 1
 	if [[ -d "$PREV" ]]; then nug_rm "$APP/node_modules" && nug_mv "$PREV" "$APP/node_modules" || return 1; fi
-	rm -f "$NEXT/package.json" "$NEXT/package-lock.json"; nug_rm "$NEXT"
+	clean_next
 }
 rollback() {
 	trap '' INT TERM
@@ -99,7 +103,7 @@ if [[ -f "$MARK" ]]; then
 	rm -f "$MARK" # the interrupted run had already committed
 fi
 [[ -d "$PREV" ]] && nug_rm "$PREV"
-[[ -d "$NEXT" ]] && { rm -f "$NEXT/package.json" "$NEXT/package-lock.json"; nug_rm "$NEXT"; }
+[[ -d "$NEXT" ]] && clean_next
 
 # The tree must be clean and level with the remote, or someone is mid-change
 if [[ -n "$(git status --porcelain)" ]]; then
@@ -116,12 +120,9 @@ say "== Staging"
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 git archive HEAD | tar -x -C "$STAGE"
 cd "$STAGE" || result "FAILED staging" 1
-node -e '
-const keys = ["token","clientId","guildId","wolframID","wolframAPI","imgFlipUser","imgFlipPass","alphaVantageKey"];
-require("fs").writeFileSync("config.json", JSON.stringify(Object.fromEntries(keys.map(k => [k, "dummy"]))));'
-npm ci --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm ci in staging (current lockfile)" 1
-npm_config_min_release_age=$MIN_AGE_DAYS npm update --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm update in staging" 1
-npm_config_min_release_age=$MIN_AGE_DAYS npm audit fix --no-fund >/dev/null 2>&1 || true
+npm ci --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm ci in staging (current lockfile)" 1
+npm_config_min_release_age=$MIN_AGE_DAYS npm update --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || result "FAILED npm update in staging" 1
+npm_config_min_release_age=$MIN_AGE_DAYS npm audit fix --ignore-scripts --no-fund >/dev/null 2>&1 || true
 # The age limit makes npm step back from installed versions that are younger than it. Undo those.
 node -e '
 const fs=require("fs"),[f,ref]=process.argv.slice(1),l=JSON.parse(fs.readFileSync(f)),r=require(ref);
@@ -138,9 +139,21 @@ if ! npm install-scripts ls 2>&1 | grep -q 'No packages with unreviewed install 
 	npm install-scripts ls 2>&1
 	result "FAILED a new package wants install scripts; needs manual review" 1
 fi
-# Rebuild from scratch so native modules are built exactly as production will build them
-rm -rf node_modules && npm ci --no-fund --no-audit >/dev/null 2>&1 || result "FAILED clean npm ci of updated lockfile in staging" 1
-node scripts/check.js || result "FAILED smoke test in staging; production untouched" 1
+# The downgrade guard may have edited the lockfile after install
+rm -rf node_modules && npm ci --ignore-scripts --no-fund --no-audit >/dev/null 2>&1 || result "FAILED clean npm ci of updated lockfile in staging" 1
+
+# Build and smoke test as nugtest, exactly as production will install it
+say "== Test as nugtest"
+TEST 'rm -rf staging && mkdir staging' && git -C "$APP" archive HEAD | TEST 'tar -x -C staging' \
+	&& tar -c package.json package-lock.json | TEST 'tar -x -C staging' || result "FAILED cannot prepare the nugtest copy" 1
+dummy=$(node -e '
+const keys = ["token","clientId","guildId","wolframID","wolframAPI","imgFlipUser","imgFlipPass","alphaVantageKey"];
+console.log(JSON.stringify(Object.fromEntries(keys.map(k => [k, "dummy"]))));')
+printf '%s' "$dummy" | TEST 'cat > staging/config.json' || result "FAILED cannot write the test config" 1
+TEST 'cd staging && timeout 600 npm ci --no-fund --no-audit >/dev/null 2>&1 && timeout 120 node scripts/check.js 2>&1'
+tested=$?
+TEST 'kill -9 -1' 2>/dev/null # leave nothing running as nugtest
+(( tested == 0 )) || result "FAILED install or smoke test in staging; production untouched" 1
 
 # Compare what would actually be installed (name@version+integrity), ignoring lockfile cosmetics
 # such as the root name (which follows the directory) and npm re-hoisting an unchanged package
@@ -179,7 +192,7 @@ git add package.json package-lock.json
 git -c user.name="Nug manager (Hermes)" -c user.email="hermes@nug2026" commit -q -m "Update dependencies (patch/minor and security fixes)
 
 $changes" || { rm -f "$MARK"; result "FAILED git commit (deployed and running)" 1; }
-rm -f "$MARK" "$NEXT/package.json" "$NEXT/package-lock.json"; nug_rm "$PREV"; nug_rm "$NEXT"
+rm -f "$MARK"; nug_rm "$PREV"; clean_next
 git push -q deploy master || result "DEPLOYED but git push failed; commit $(git rev-parse --short HEAD) is local only" 1
 
 say "== Changes"
