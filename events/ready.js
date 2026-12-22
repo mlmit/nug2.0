@@ -1,7 +1,6 @@
 const { Events } = require('discord.js');
 const { execFileSync } = require('node:child_process');
 const log = require('../functions/log.js');
-const { version } = require('../package.json');
 
 function commit() {
 	try {
@@ -16,6 +15,6 @@ module.exports = {
 	once: true,
 	execute(client) {
 		// scripts/update-deps.sh waits for "Ready! Logged in as"
-		log.info('startup', `Ready! Logged in as ${client.user.tag} (version ${version}, commit ${commit()}, node ${process.version})`);
+		log.info('startup', `Ready! Logged in as ${client.user.tag} (commit ${commit()}, node ${process.version})`);
 	},
 };
