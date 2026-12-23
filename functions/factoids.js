@@ -1,6 +1,7 @@
 const log = require('./log.js');
 const db = require('../db/dbConnector.js');
 const { changeFactoids } = require('./factoidHistory.js');
+const { isIgnored, ready: ignoreListReady } = require('./factoidIgnore.js');
 
 const MAX_KEY_LENGTH = 128;
 const DISCORD_MAX_LENGTH = 2000;
@@ -149,7 +150,7 @@ function formatFactoid(key, value, who, { alwaysFire = false } = {}) {
 // Returns the formatFactoid result ({ content }, { reactions } or { skipped }) for a message, or null if it doesn't match a factoid
 async function getFactoidReply(content, who) {
     const key = normalizeKey(content);
-    if (!key || key.length > MAX_KEY_LENGTH) {
+    if (!key || key.length > MAX_KEY_LENGTH || await isIgnored(key)) {
         return null;
     }
 
@@ -167,11 +168,14 @@ async function getFactoidReply(content, who) {
 
 // Returns { key, value, createdBy, createdTime } of a random factoid, or null if there are none.
 // ORDER BY random() scans the table, but that's ~50ms for the ~240k imported rows.
-function getRandomFactoid() {
+async function getRandomFactoid() {
+    await ignoreListReady;
     return new Promise((resolve, reject) => {
         db.suxdb.get(
             `SELECT factoid_key, factoid_value, created_by, created_time FROM factoids
-             WHERE trim(factoid_value) != '\\N' ORDER BY random() LIMIT 1`,
+             WHERE trim(factoid_value) != '\\N'
+             AND trim(factoid_key) COLLATE NOCASE NOT IN (SELECT factoid_key FROM factoid_ignore)
+             ORDER BY random() LIMIT 1`,
             (err, row) => {
                 if (err) {
                     return reject(err);

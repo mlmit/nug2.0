@@ -1,4 +1,5 @@
 const { changeFactoids } = require('./factoidHistory.js');
+const { isIgnored } = require('./factoidIgnore.js');
 const { findFactoid, normalizeKey, stripAddress, MAX_KEY_LENGTH } = require('./factoids.js');
 
 // Statements starting with these are questions, not facts ("what is love")
@@ -58,11 +59,16 @@ async function learnFactoid(content, authorId) {
 
     const { key, value, mode } = statement;
     // Most "x is y" chatter about a known key changes nothing, so don't open a transaction for it
-    if (mode === 'add' && await findFactoid(key)) {
+    if (await isIgnored(key) || (mode === 'add' && await findFactoid(key))) {
         return null;
     }
 
     return changeFactoids(async (tx) => {
+        // Checked again here in case /ignore landed while this was queued
+        if (await isIgnored(key, tx)) {
+            return null;
+        }
+
         const existing = await findFactoid(key, tx);
 
         if (!existing) {
