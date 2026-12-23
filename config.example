@@ -3,5 +3,6 @@
     "clientId": "YOUR BOT'S CLIENT ID HERE",
     "guildId": "YOUR DISCORD SERVER GUILD ID HERE",
     "wolframID": "YOUR WOLFRAM ALPHA API KEY + URL HERE",
+    "theCatAPI": "YOUR THECATAPI KEY HERE",
     "kumaPushUrl": "http://your-kuma-host:3001/api/push/your-push-token"
 }
