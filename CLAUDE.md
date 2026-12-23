@@ -19,7 +19,7 @@ You must rerun `deploy-commands.js` whenever you add a command, remove one, or c
 
 ## Configuration
 
-- `config.json` is gitignored. Use `config.example` as the template, but it lists only some of the keys the code reads. The full set is: `token`, `clientId`, `guildId`, `wolframID`, `wolframAPI`, `imgFlipUser`, `imgFlipPass`, `alphaVantageKey` and `theCatAPI`. Modules load keys directly with `require('../config.json')`.
+- `config.json` is gitignored. Use `config.example` as the template, but it lists only some of the keys the code reads. The full set is: `token`, `clientId`, `guildId`, `wolframID`, `wolframAPI`, `imgFlipUser`, `imgFlipPass`, `alphaVantageKey`, `theCatAPI` and `theDogAPI`. Modules load keys directly with `require('../config.json')`.
 - `discordusers.json` (gitignored, optional) maps nicknames to Discord user IDs (for example `doomID`). No code currently reads it.
 - Some IDs are hardcoded: the emoji announcement channel in `events/emojiCreate.js`, and an ignored user ID in `messageCreate.js`.
 - Uptime Kuma: `functions/kumaCheckin.js` pushes to `kumaPushUrl` in `config.json` (optional; it holds the token, so keep it out of git) every 59s, only while every gateway shard is Ready with a recent heartbeat. Don't rely on `client.isReady()`: it stays true after a disconnect. When unhealthy nothing is sent, so the monitor goes down by its own timeout.
